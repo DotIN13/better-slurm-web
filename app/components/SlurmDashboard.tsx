@@ -10,14 +10,44 @@ import {
   Grid, 
   Terminal,
   Zap,
-  AlertCircle
+  AlertCircle,
+  ChevronDown,
+  ChevronRight,
+  RefreshCw
 } from 'lucide-react';
 import { parseNodeData, NodeData } from '../lib/slurm';
 
-// Default example data provided by user (used as fallback)
-const DEFAULT_INPUT = `NodeName=midway3-0418 Arch=x86_64 CoresPerSocket=32  CPUAlloc=48 CPUTot=64 CPULoad=57.57 AvailableFeatures=Gold-6448Y,512g ActiveFeatures=Gold-6448Y,512g Gres=(null) NodeAddr=midway3-0418 NodeHostName=midway3-0418 Version=20.11.8 OS=Linux 4.18.0-305.3.1.el8.x86_64 #1 SMP Tue Jun 1 16:14:33 UTC 2021  RealMemory=515583 AllocMem=182880 FreeMem=495749 Sockets=2 Boards=1 State=MIXED ThreadsPerCore=1 TmpDisk=0 Weight=1 Owner=N/A MCS_label=N/A Partitions=gavoth  BootTime=2025-12-11T09:45:10 SlurmdStartTime=2025-12-11T09:52:40 CfgTRES=cpu=64,mem=515583M,billing=64 AllocTRES=cpu=48,mem=182880M CapWatts=n/a CurrentWatts=0 AveWatts=0 ExtSensorsJoules=n/s ExtSensorsWatts=0 ExtSensorsTemp=n/s Comment=(null)
-NodeName=midway3-0419 Arch=x86_64 CoresPerSocket=32  CPUAlloc=6 CPUTot=64 CPULoad=19.75 AvailableFeatures=Gold-6448H,256g ActiveFeatures=Gold-6448H,256g Gres=(null) NodeAddr=midway3-0419 NodeHostName=midway3-0419 Version=20.11.8 OS=Linux 4.18.0-305.3.1.el8.x86_64 #1 SMP Tue Jun 1 16:14:33 UTC 2021  RealMemory=257660 AllocMem=61440 FreeMem=209271 Sockets=2 Boards=1 State=MIXED ThreadsPerCore=1 TmpDisk=0 Weight=1 Owner=N/A MCS_label=N/A Partitions=cdonnat  BootTime=2025-12-17T10:25:54 SlurmdStartTime=2025-12-17T10:32:56 CfgTRES=cpu=64,mem=257660M,billing=64 AllocTRES=cpu=6,mem=60G CapWatts=n/a CurrentWatts=0 AveWatts=0 ExtSensorsJoules=n/s ExtSensorsWatts=0 ExtSensorsTemp=n/s Comment=(null)
-NodeName=midway3-0420 Arch=x86_64 CoresPerSocket=32  CPUAlloc=0 CPUTot=64 CPULoad=0.00 AvailableFeatures=Gold-6448H,256g ActiveFeatures=Gold-6448H,256g Gres=(null) NodeAddr=midway3-0420 NodeHostName=midway3-0420 Version=20.11.8 OS=Linux 4.18.0-305.3.1.el8.x86_64 #1 SMP Tue Jun 1 16:14:33 UTC 2021  RealMemory=257660 AllocMem=0 FreeMem=240911 Sockets=2 Boards=1 State=IDLE ThreadsPerCore=1 TmpDisk=0 Weight=1 Owner=N/A MCS_label=N/A Partitions=cdonnat  BootTime=2025-12-17T10:26:25 SlurmdStartTime=2025-12-17T10:33:41 CfgTRES=cpu=64,mem=257660M,billing=64 AllocTRES= CapWatts=n/a CurrentWatts=0 AveWatts=0 ExtSensorsJoules=n/s ExtSensorsWatts=0 ExtSensorsTemp=n/s Comment=(null)`;
+// Empty data (used as fallback)
+const DEFAULT_INPUT = ``;
+
+// Validate and sanitize node data to prevent rendering errors
+const validateNode = (node: NodeData): NodeData => {
+  return {
+    id: node.id || 'unknown',
+    name: node.name || 'Unknown Node',
+    partitions: Array.isArray(node.partitions) ? node.partitions : [],
+    state: node.state || 'UNKNOWN',
+    cpu: {
+      alloc: isFinite(node.cpu?.alloc) ? Math.max(0, node.cpu.alloc) : 0,
+      total: isFinite(node.cpu?.total) ? Math.max(0, node.cpu.total) : 0,
+      load: isFinite(node.cpu?.load) ? Math.max(0, node.cpu.load) : 0,
+    },
+    mem: {
+      alloc: isFinite(node.mem?.alloc) ? Math.max(0, node.mem.alloc) : 0,
+      total: isFinite(node.mem?.total) ? Math.max(0, node.mem.total) : 0,
+      free: isFinite(node.mem?.free) ? Math.max(0, node.mem.free) : 0,
+    },
+    gpu: {
+      alloc: isFinite(node.gpu?.alloc) ? Math.max(0, node.gpu.alloc) : 0,
+      total: isFinite(node.gpu?.total) ? Math.max(0, node.gpu.total) : 0,
+      model: node.gpu?.model || null,
+    },
+    features: Array.isArray(node.features) ? node.features : [],
+    gres: node.gres || null,
+    bootTime: node.bootTime || '',
+    version: node.version || '',
+  };
+};
 
 const UsageBar = ({ used, total, color = "bg-blue-500", label, subLabel }: {
   used: number;
@@ -44,11 +74,11 @@ const UsageBar = ({ used, total, color = "bg-blue-500", label, subLabel }: {
 };
 
 const NodeCard = ({ node }: { node: NodeData }) => {
-  const isDown = node.state.includes('DOWN') || node.state.includes('DRAIN');
+  const isDown = node.state?.includes('DOWN') || node.state?.includes('DRAIN');
   const isIdle = node.state === 'IDLE';
   
-  const cpuPct = (node.cpu.alloc / node.cpu.total) * 100;
-  const gpuPct = node.gpu.total > 0 ? (node.gpu.alloc / node.gpu.total) * 100 : 0;
+  const cpuPct = node.cpu?.total > 0 ? (node.cpu.alloc / node.cpu.total) * 100 : 0;
+  const gpuPct = node.gpu?.total > 0 ? (node.gpu.alloc / node.gpu.total) * 100 : 0;
   
   // Status Color Logic
   const statusColor = isDown ? 'bg-red-50 border-red-200' 
@@ -120,7 +150,12 @@ const NodeCard = ({ node }: { node: NodeData }) => {
   );
 };
 
-const PartitionRow = ({ name, nodes }: { name: string; nodes: NodeData[] }) => {
+const PartitionRow = ({ name, nodes, isExpanded, onToggle }: { 
+  name: string; 
+  nodes: NodeData[];
+  isExpanded: boolean;
+  onToggle: () => void;
+}) => {
   // Aggregate stats
   const stats = nodes.reduce((acc, node) => ({
     cpuAlloc: acc.cpuAlloc + node.cpu.alloc,
@@ -133,17 +168,26 @@ const PartitionRow = ({ name, nodes }: { name: string; nodes: NodeData[] }) => {
   }), { cpuAlloc: 0, cpuTotal: 0, memAlloc: 0, memTotal: 0, gpuAlloc: 0, gpuTotal: 0, nodes: 0 });
 
   return (
-    <div className="bg-white border border-slate-200 rounded-lg p-4 hover:bg-slate-50 transition-colors">
-      <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
-        {/* Name & Count */}
-        <div className="md:col-span-3">
-          <div className="flex items-center gap-2">
-            <h3 className="font-bold text-slate-800">{name}</h3>
-            <span className="text-xs bg-slate-100 text-slate-500 px-2 py-0.5 rounded-full">
-              {stats.nodes} Nodes
-            </span>
+    <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+      <div 
+        className="p-4 hover:bg-slate-50 transition-colors cursor-pointer"
+        onClick={onToggle}
+      >
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
+          {/* Name & Count */}
+          <div className="md:col-span-3">
+            <div className="flex items-center gap-2">
+              {isExpanded ? (
+                <ChevronDown className="w-4 h-4 text-slate-400 flex-shrink-0" />
+              ) : (
+                <ChevronRight className="w-4 h-4 text-slate-400 flex-shrink-0" />
+              )}
+              <h3 className="font-bold text-slate-800">{name}</h3>
+              <span className="text-xs bg-slate-100 text-slate-500 px-2 py-0.5 rounded-full">
+                {stats.nodes} Nodes
+              </span>
+            </div>
           </div>
-        </div>
 
         {/* CPU Bar */}
         <div className="md:col-span-3">
@@ -166,31 +210,44 @@ const PartitionRow = ({ name, nodes }: { name: string; nodes: NodeData[] }) => {
           />
         </div>
         
-        {/* GPU Bar */}
-        {stats.gpuTotal > 0 && (
-          <div className="md:col-span-3">
-            <UsageBar 
-              label="Aggregate GPU" 
-              used={stats.gpuAlloc} 
-              total={stats.gpuTotal} 
-              color="bg-amber-500"
-            />
-          </div>
-        )}
-        
+          {/* GPU Bar */}
+          {stats.gpuTotal > 0 && (
+            <div className="md:col-span-3">
+              <UsageBar 
+                label="Aggregate GPU" 
+                used={stats.gpuAlloc} 
+                total={stats.gpuTotal} 
+                color="bg-amber-500"
+              />
+            </div>
+          )}
+          
+        </div>
       </div>
+      
+      {/* Expanded Node List */}
+      {isExpanded && (
+        <div className="border-t border-slate-200 bg-slate-50 p-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+            {nodes.map(node => (
+              <NodeCard key={node.id} node={node} />
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 };
 
 export default function SlurmDashboard() {
-  const [activeTab, setActiveTab] = useState<'overview' | 'nodes' | 'input'>('overview');
+  const [activeTab, setActiveTab] = useState<'overview' | 'nodes'>('overview');
   const [inputText, setInputText] = useState(DEFAULT_INPUT);
   const [nodeData, setNodeData] = useState<NodeData[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
+  const [expandedPartitions, setExpandedPartitions] = useState<Set<string>>(new Set());
 
   const loadFromCluster = useCallback(async () => {
     setLoading(true);
@@ -208,7 +265,8 @@ export default function SlurmDashboard() {
         setInputText(data.raw);
       }
       if (Array.isArray(data?.nodes)) {
-        setNodeData(data.nodes as NodeData[]);
+        const validatedNodes = data.nodes.map(validateNode).filter(node => node.id && node.name);
+        setNodeData(validatedNodes);
       }
       setLastUpdated(new Date());
     } catch (err) {
@@ -219,10 +277,16 @@ export default function SlurmDashboard() {
     }
   }, []);
 
-  // Process data on input change
+  // Process data on input change with validation
   useEffect(() => {
-    const data = parseNodeData(inputText);
-    setNodeData(data);
+    try {
+      const data = parseNodeData(inputText);
+      const validatedData = data.map(validateNode).filter(node => node.id && node.name);
+      setNodeData(validatedData);
+    } catch (err) {
+      console.error('Error parsing node data:', err);
+      setNodeData([]);
+    }
   }, [inputText]);
 
   // Load live data once on mount
@@ -241,6 +305,30 @@ export default function SlurmDashboard() {
     });
     return map;
   }, [nodeData]);
+
+  // Cluster groupings
+  const clusterGroups = useMemo(() => {
+    const groups = {
+      'Midway2': ['broadwl', 'broadwl-lc', 'bigmem2', 'gpu2'],
+      'DaLI': ['dali'],
+      'Midway3': ['caslake', 'bigmem', 'amd-hm', 'amd', 'gpu'],
+      'Beagle3': ['beagle3', 'beagle3-bigmem'],
+      'MidwaySSD': ['ssd', 'ssd-gpu'],
+      'KICP': ['kicp', 'kicp-gpu'],
+      'CPP Nodes': [] as string[], // Will be populated with others
+    };
+
+    // Find partitions that don't belong to any defined cluster
+    const allDefinedPartitions = new Set(
+      Object.values(groups).flat().filter(p => p !== '')
+    );
+    const otherPartitions = Object.keys(partitions).filter(
+      p => !allDefinedPartitions.has(p)
+    );
+    groups['CPP Nodes'] = otherPartitions;
+
+    return groups;
+  }, [partitions]);
 
   // Filtered nodes for Grid View
   const filteredNodes = useMemo(() => {
@@ -266,23 +354,6 @@ export default function SlurmDashboard() {
           </div>
           
           <div className="flex gap-2 items-center">
-            <button
-              onClick={loadFromCluster}
-              disabled={loading}
-              className={`flex items-center gap-2 px-3 py-2 rounded-md text-sm font-medium transition-colors border ${loading ? 'bg-slate-100 text-slate-500 border-slate-200' : 'bg-white text-slate-700 hover:bg-slate-50 border-slate-200'}`}
-            >
-              {loading ? (
-                <>
-                  <Activity className="w-4 h-4 animate-spin" />
-                  Refreshing...
-                </>
-              ) : (
-                <>
-                  <Server className="w-4 h-4" />
-                  Fetch from cluster
-                </>
-              )}
-            </button>
             <button 
               onClick={() => setActiveTab('overview')}
               className={`flex items-center gap-2 px-3 py-2 rounded-md text-sm font-medium transition-colors ${activeTab === 'overview' ? 'bg-indigo-50 text-indigo-700' : 'text-slate-600 hover:bg-slate-50'}`}
@@ -295,11 +366,20 @@ export default function SlurmDashboard() {
             >
               <Grid className="w-4 h-4" /> Node Grid
             </button>
-            <button 
-              onClick={() => setActiveTab('input')}
-              className={`flex items-center gap-2 px-3 py-2 rounded-md text-sm font-medium transition-colors ${activeTab === 'input' ? 'bg-indigo-50 text-indigo-700' : 'text-slate-600 hover:bg-slate-50'}`}
+            <button
+              onClick={loadFromCluster}
+              disabled={loading}
+              className={`flex items-center gap-2 px-3 py-2 rounded-md text-sm font-medium transition-colors border ${loading ? 'bg-slate-100 text-slate-500 border-slate-200' : 'bg-white text-slate-700 hover:bg-slate-50 border-slate-200'}`}
             >
-              <Database className="w-4 h-4" /> Input Data
+              {loading ? (
+                <>
+                  <RefreshCw className="w-4 h-4 animate-spin" />
+                </>
+              ) : (
+                <>
+                  <RefreshCw className="w-4 h-4" />
+                </>
+              )}
             </button>
           </div>
         </div>
@@ -328,35 +408,55 @@ export default function SlurmDashboard() {
              <div className="flex justify-between items-end">
                <div>
                   <h2 className="text-2xl font-bold text-slate-800">Partition Allocation</h2>
-                  <p className="text-slate-500 mt-1">Resource breakdown by SLURM partition.</p>
+                  <p className="text-slate-500 mt-1">Resource breakdown by SLURM partition and cluster.</p>
                </div>
                <div className="text-right text-sm text-slate-500">
                   <span className="font-bold text-slate-800">{nodeData.length}</span> Total Nodes Monitored
                </div>
              </div>
 
-             <div className="grid gap-4">
+             <div className="space-y-8">
                {Object.keys(partitions).length === 0 ? (
                  <div className="p-12 text-center text-slate-400 border-2 border-dashed border-slate-200 rounded-xl">
                    No partition data found. Check your input format.
                  </div>
                ) : (
-                 // Pin important partitions to the top in a fixed order
-                 (() => {
-                   const PINNED = ['caslake', 'bigmem', 'amd-hm', 'amd', 'gpu'];
-                   const entries = Object.entries(partitions);
-                   const sorted = entries.sort(([a], [b]) => {
-                     const ai = PINNED.indexOf(a);
-                     const bi = PINNED.indexOf(b);
-                     if (ai !== -1 && bi !== -1) return ai - bi; // both pinned: keep given order
-                     if (ai !== -1) return -1; // a pinned, b not
-                     if (bi !== -1) return 1;  // b pinned, a not
-                     return a.localeCompare(b); // otherwise sort alphabetically
-                   });
-                   return sorted.map(([name, nodes]) => (
-                   <PartitionRow key={name} name={name} nodes={nodes} />
-                   ));
-                 })()
+                 Object.entries(clusterGroups).map(([clusterName, partitionNames]) => {
+                   // Filter out empty clusters and sort alphabetically
+                   const clusterPartitions = partitionNames
+                     .filter(name => partitions[name] && partitions[name].length > 0)
+                     .sort((a, b) => a.localeCompare(b));
+                   
+                   if (clusterPartitions.length === 0) return null;
+
+                   return (
+                     <div key={clusterName} className="space-y-3">
+                       <div className="flex items-center gap-3">
+                         <h3 className="text-lg font-bold text-slate-700">{clusterName}</h3>
+                         <div className="h-px flex-1 bg-slate-200"></div>
+                       </div>
+                       <div className="grid gap-4">
+                         {clusterPartitions.map(partitionName => (
+                           <PartitionRow 
+                             key={partitionName} 
+                             name={partitionName} 
+                             nodes={partitions[partitionName]}
+                             isExpanded={expandedPartitions.has(partitionName)}
+                             onToggle={() => {
+                               const newExpanded = new Set(expandedPartitions);
+                               if (newExpanded.has(partitionName)) {
+                                 newExpanded.delete(partitionName);
+                               } else {
+                                 newExpanded.add(partitionName);
+                               }
+                               setExpandedPartitions(newExpanded);
+                             }}
+                           />
+                         ))}
+                       </div>
+                     </div>
+                   );
+                 })
                )}
              </div>
           </div>
@@ -392,56 +492,6 @@ export default function SlurmDashboard() {
                   <NodeCard key={node.id} node={node} />
                 ))
               )}
-            </div>
-          </div>
-        )}
-
-        {/* VIEW: INPUT */}
-        {activeTab === 'input' && (
-          <div className="max-w-4xl mx-auto animate-in fade-in slide-in-from-bottom-2 duration-300">
-            <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
-              <div className="p-4 border-b border-slate-100 bg-slate-50 flex flex-wrap items-center gap-3 justify-between">
-                <div className="flex items-center gap-2">
-                  <Terminal className="w-5 h-5 text-slate-500" />
-                  <h3 className="font-bold text-slate-700">scontrol Source Data</h3>
-                </div>
-                <button
-                  onClick={loadFromCluster}
-                  disabled={loading}
-                  className={`flex items-center gap-2 px-3 py-1.5 rounded-md text-sm font-medium transition-colors border ${loading ? 'bg-slate-100 text-slate-500 border-slate-200' : 'bg-white text-slate-700 hover:bg-slate-50 border-slate-200'}`}
-                >
-                  {loading ? (
-                    <>
-                      <Activity className="w-4 h-4 animate-spin" />
-                      Refreshing
-                    </>
-                  ) : (
-                    <>
-                      <Server className="w-4 h-4" />
-                      Fetch live data
-                    </>
-                  )}
-                </button>
-              </div>
-              <div className="p-6">
-                <p className="text-sm text-slate-600 mb-4">
-                  Run <code>scontrol show node -o</code> and paste the output below to visualize.
-                </p>
-                <textarea
-                  className="w-full h-96 font-mono text-xs bg-slate-900 text-emerald-400 p-4 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                  value={inputText}
-                  onChange={(e) => setInputText(e.target.value)}
-                  spellCheck={false}
-                />
-                <div className="flex justify-end mt-4">
-                  <button 
-                    onClick={() => setActiveTab('overview')}
-                    className="bg-indigo-600 hover:bg-indigo-700 text-white px-6 py-2 rounded-lg font-medium transition-colors"
-                  >
-                    Process & Visualize
-                  </button>
-                </div>
-              </div>
             </div>
           </div>
         )}
